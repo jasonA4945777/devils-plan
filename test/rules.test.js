@@ -8,8 +8,10 @@ import { makeHints, rankCandidates } from '../src/ai/computer.js';
 test('cosine 換算百分比', () => {
   assert.equal(cosineToPercent(1), 100);
   assert.equal(cosineToPercent(0.2), 0);
-  assert.equal(cosineToPercent(0.6, { low: 0.3, high: 0.9 }), 50);
-  assert.equal(cosineToPercent(0.83), 100);
+  assert.equal(cosineToPercent(0.777), 90);
+  assert.ok(Math.abs(cosineToPercent(0.5385) - 45) < 0.2);
+  assert.ok(cosineToPercent(0.95) < 100); // 近義詞不會到 100
+  assert.ok(cosineToPercent(0.9999) < 100);
   assert.equal(cosineToPercent(NaN), 0);
 });
 
