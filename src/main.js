@@ -1,7 +1,7 @@
 import { loadEngine } from './engine/load.js';
 import { Match, DEFAULT_CONFIG } from './game/rules.js';
-import { ENVELOPES, VOCABULARY } from './data/words.js';
-import { makeHints, guessSecret, DIFFICULTY } from './ai/computer.js';
+import { ENVELOPES, VOCABULARY, CLOSERS } from './data/words.js';
+import { makeDefense, guessSecret, DIFFICULTY } from './ai/computer.js';
 
 const app = document.getElementById('app');
 const statusEl = document.getElementById('engine-status');
@@ -91,7 +91,7 @@ function showRules() {
         <li>每位玩家選一個信封，裡面有 5 個名詞。每回合從信封選 1 個當作<b>秘密詞</b>（不能重複使用）。</li>
         <li><b>出題</b>：一個一個輸入跟秘密詞有關的提示詞，系統會顯示它和秘密詞的<b>相似度百分比</b>。
           提示詞不能是秘密詞本身，也不能包含秘密詞。</li>
-        <li>當某個提示詞達到 <b>${c.threshold}%</b>，或提示已經給了 ${c.maxHints} 個，就停止出題。</li>
+        <li>要等某個提示詞達到 <b>${c.threshold}%</b> 才停止出題，<b>沒有提示數上限</b>。想不到夠近的詞，可以「放棄出題」，但對手會直接得到 ${c.attackPoints[0]} 分（第 1 階段猜中的分數）。</li>
         <li><b>猜題</b>：對手分三個階段猜，每階段猜一次。第 1 階段只看得到前 1/3 的提示，第 2 階段看到前 2/3，第 3 階段看到全部。</li>
         <li>攻方在第 1／2／3 階段猜中，分別得 <b>${c.attackPoints.join('／')}</b> 分。</li>
         <li>攻方每猜錯一次，守方依序得 <b>${c.defensePoints.join('／')}</b> 分。</li>
@@ -271,14 +271,25 @@ function showHint(p, error = '') {
     <section class="panel">
       <h2>${playerName(p)} 出題</h2>
       <p>秘密詞：<span class="secret">${esc(d.secret)}</span></p>
-      <p class="muted">輸入提示詞，達到 ${m.config.threshold}% 或給滿 ${m.config.maxHints} 個提示就結束。（${d.hints.length}／${m.config.maxHints}）</p>
+      <p class="muted">輸入提示詞，某個提示達到 ${m.config.threshold}% 才結束出題（目前 ${d.hints.length} 個提示）。提示越多，對手越好猜；想衝到 ${m.config.threshold}% 通常要用近義詞。</p>
       ${hintList(d.hints)}
       <form id="hint-form" class="inline">
         <input name="hint" placeholder="提示詞" autocomplete="off" autofocus required />
         <button type="submit">送出提示</button>
       </form>
       <p class="error">${esc(error)}</p>
+      <button id="give-up" class="secondary">放棄出題</button>
     </section>`);
+  const giveUpBtn = $('#give-up');
+  giveUpBtn.addEventListener('click', () => {
+    if (!giveUpBtn.dataset.armed) {
+      giveUpBtn.dataset.armed = '1';
+      giveUpBtn.textContent = `確定放棄？對手直接得 ${m.config.attackPoints[0] * m.multiplier} 分`;
+      return;
+    }
+    const r = m.giveUp(p);
+    showGaveUp(p, r);
+  });
   onSubmit('#hint-form', async (fd) => {
     if (game.busy) return;
     const hint = fd.get('hint').trim();
@@ -299,13 +310,24 @@ function showHint(p, error = '') {
   });
 }
 
+function showGaveUp(p, { attacker, attackerGain }) {
+  render(`
+    ${scoreboard()}
+    <section class="panel">
+      <h2>${playerName(p)} 放棄出題</h2>
+      <p>${playerName(attacker)} 直接得 ${attackerGain} 分。</p>
+      <button id="next" autofocus>繼續</button>
+    </section>`);
+  $('#next').addEventListener('click', step);
+}
+
 function showDefenseDone(p, reachedThreshold) {
   const d = game.match.defenses[p];
   render(`
     ${scoreboard()}
     <section class="panel">
       <h2>出題結束</h2>
-      <p>${reachedThreshold ? `最後一個提示達到 ${game.match.config.threshold}%。` : '提示數已達上限。'}共 ${d.hints.length} 個提示。</p>
+      <p>${reachedThreshold ? `最後一個提示達到 ${game.match.config.threshold}%。` : ''}共 ${d.hints.length} 個提示。</p>
       ${hintList(d.hints)}
       <button id="next" autofocus>繼續</button>
     </section>`);
@@ -375,15 +397,15 @@ async function computerTurn() {
     const options = ENVELOPES[pl.envelope].words.filter((w) => !pl.usedWords.includes(w));
     const secret = options[Math.floor(Math.random() * options.length)];
     m.chooseSecret(p, secret);
-    // 電腦給滿提示上限，相似度由低到高
-    const n = m.config.maxHints;
-    const targets = Array.from({ length: n }, (_, i) => Math.round(10 + (i * 78) / (n - 1)));
-    const hints = await makeHints(eng, secret, VOCABULARY, { targets });
+    const { hints, reached } = await makeDefense(eng, secret, VOCABULARY, CLOSERS[secret], { threshold: m.config.threshold });
     for (const h of hints) {
       if (m.phase.type !== 'hint') break;
       m.addHint(p, h.word, h.percent);
     }
-    if (m.phase.type === 'hint' && m.phase.player === p) m.stopHints(p);
+    if (!reached && m.phase.type === 'hint' && m.phase.player === p) {
+      const r = m.giveUp(p);
+      return showGaveUp(p, r);
+    }
     await sleep(400);
     return step();
   }
@@ -422,7 +444,7 @@ function defenseSummary(target) {
   return `<div class="summary">
     <h3>${playerName(target)} 的秘密詞：<span class="secret">${esc(d.secret)}</span></h3>
     ${hintList(d.hints)}
-    <p class="muted">對手猜測：${d.guesses.map((g) => `${g.correct ? '⭕' : '❌'} ${esc(g.word)}（階段 ${g.stage}）`).join('、')}</p>
+    <p class="muted">${d.gaveUp ? '守方放棄出題，對手直接得分。' : `對手猜測：${d.guesses.map((g) => `${g.correct ? '⭕' : '❌'} ${esc(g.word)}（階段 ${g.stage}）`).join('、')}`}</p>
   </div>`;
 }
 

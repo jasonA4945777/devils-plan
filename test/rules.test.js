@@ -8,7 +8,8 @@ import { makeHints, rankCandidates } from '../src/ai/computer.js';
 test('cosine 換算百分比', () => {
   assert.equal(cosineToPercent(1), 100);
   assert.equal(cosineToPercent(0.2), 0);
-  assert.equal(cosineToPercent(0.6), 50);
+  assert.equal(cosineToPercent(0.6, { low: 0.3, high: 0.9 }), 50);
+  assert.equal(cosineToPercent(0.83), 100);
   assert.equal(cosineToPercent(NaN), 0);
 });
 
@@ -105,4 +106,35 @@ test('電腦猜題：最吻合的候選詞排第一', async () => {
   for (const w of ['果汁', '水果']) hints.push({ word: w, percent: (await eng.compare('蘋果', w)).percent });
   const ranked = await rankCandidates(eng, hints, vocab);
   assert.equal(ranked[0].word, '蘋果');
+});
+
+test('預設：90% 門檻、沒有提示上限', () => {
+  const m = new Match(['甲', '乙']);
+  m.chooseEnvelope(0, 0); m.chooseEnvelope(1, 1);
+  m.chooseSecret(0, '醫生');
+  for (let i = 0; i < 30; i++) m.addHint(0, `模糊${i}`, 20);
+  assert.equal(m.phase.type, 'hint');
+  m.addHint(0, '醫師', 90);
+  assert.equal(m.phase.type, 'secret');
+});
+
+test('放棄出題：對手直接得第 1 階段分數，並跳過該局猜題', () => {
+  const m = new Match(['甲', '乙']);
+  m.chooseEnvelope(0, 0); m.chooseEnvelope(1, 1);
+  m.chooseSecret(0, '醫生');
+  m.addHint(0, '白袍', 30);
+  assert.deepEqual(m.giveUp(0), { attacker: 1, attackerGain: 6 });
+  m.chooseSecret(1, '警察');
+  m.addHint(1, '警官', 96);
+  // 甲的那局已結束，直接輪到甲猜乙
+  assert.deepEqual(m.phase, { type: 'attack', player: 0, target: 1, stage: 1 });
+  m.guess(0, '警察');
+  assert.equal(m.phase.type, 'roundEnd');
+  assert.deepEqual(m.players.map((p) => p.score), [6, 6]);
+  // 第 2 回合放棄分數加倍；兩人都放棄就直接回合結束
+  m.nextRound();
+  m.chooseSecret(0, '颱風'); m.giveUp(0);
+  m.chooseSecret(1, '雨傘'); m.giveUp(1);
+  assert.equal(m.phase.type, 'roundEnd');
+  assert.deepEqual(m.players.map((p) => p.score), [18, 18]);
 });

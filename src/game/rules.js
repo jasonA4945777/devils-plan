@@ -3,7 +3,8 @@
 // 流程（每回合）：
 //   1. 兩位玩家各自從信封選一個秘密詞，並一個一個給提示詞；
 //      每個提示詞會顯示與秘密詞的相似度百分比。
-//      某個提示詞達到門檻（預設 95%）或提示數達上限，就停止給提示。
+//      某個提示詞達到門檻（預設 90%）才停止給提示，沒有提示數上限。
+//      真的想不出來可以「放棄出題」，對手直接拿第 1 階段的分數。
 //   2. 對手分三個階段看提示並猜：第 1 階段看到前 1/3 的提示，
 //      第 2 階段看到前 2/3，第 3 階段看到全部。每階段猜一次。
 //   3. 第 1／2／3 階段猜中，攻方得 6／3／1 分；
@@ -11,8 +12,8 @@
 //   4. 共兩回合，第 2 回合分數加倍。
 
 export const DEFAULT_CONFIG = Object.freeze({
-  threshold: 95,
-  maxHints: 9,
+  threshold: 90,
+  maxHints: Infinity, // 不限制提示數，避免守方故意給一堆模糊提示拿分
   maxHintLength: 12,
   attackPoints: [6, 3, 1],
   defensePoints: [1, 2, 3],
@@ -69,6 +70,7 @@ export class Match {
       finished: false,
       guesses: [],
       solved: false,
+      gaveUp: false,
       done: false,
     }));
   }
@@ -113,13 +115,27 @@ export class Match {
     return { finished: d.finished };
   }
 
-  /** 提前結束出題（至少要有一個提示）。目前只給電腦玩家在詞彙不足時使用。 */
-  stopHints(player) {
+  /**
+   * 守方放棄出題：提示結束，對手直接得到第 1 階段猜中的分數。
+   * 回傳 { attacker, attackerGain }。
+   */
+  giveUp(player) {
     this.#expect('hint', player);
     const d = this.defenses[player];
-    if (!d.hints.length) throw new Error('至少要給一個提示');
+    const attacker = this.attackerOf(player);
+    const attackerGain = this.config.attackPoints[0] * this.multiplier;
+    this.players[attacker].score += attackerGain;
     d.finished = true;
+    d.gaveUp = true;
+    d.done = true;
+    this.log.push({ round: this.round, attacker, target: player, secret: d.secret, hints: d.hints, guesses: [], gaveUp: true });
     this.#afterDefense(player);
+    return { attacker, attackerGain };
+  }
+
+  /** 誰負責猜 target 的秘密詞。 */
+  attackerOf(target) {
+    return (target + 1) % this.players.length;
   }
 
   #afterDefense(player) {
@@ -127,9 +143,19 @@ export class Match {
     if (next < this.players.length) {
       this.phase = { type: 'secret', player: next };
     } else {
-      // 輪到攻擊：由最後一位守方的下一位開始，先攻擊玩家 0 的詞
-      this.phase = { type: 'attack', player: 1 % this.players.length, target: 0, stage: 1 };
+      this.#nextAttack(0);
     }
+  }
+
+  /** 從 target 開始，找下一個還沒結束（沒放棄）的守方進行攻擊。 */
+  #nextAttack(target) {
+    for (let t = target; t < this.players.length; t++) {
+      if (!this.defenses[t].done) {
+        this.phase = { type: 'attack', player: this.attackerOf(t), target: t, stage: 1 };
+        return;
+      }
+    }
+    this.phase = { type: 'roundEnd', round: this.round };
   }
 
   // ---------- 攻方：猜 ----------
@@ -167,12 +193,7 @@ export class Match {
   }
 
   #afterAttack(target) {
-    const nextTarget = target + 1;
-    if (nextTarget < this.players.length) {
-      this.phase = { type: 'attack', player: (nextTarget + 1) % this.players.length, target: nextTarget, stage: 1 };
-    } else {
-      this.phase = { type: 'roundEnd', round: this.round };
-    }
+    this.#nextAttack(target + 1);
   }
 
   nextRound() {

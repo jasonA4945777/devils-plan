@@ -34,6 +34,28 @@ export async function makeHints(engine, secret, vocabulary, {
 }
 
 /**
+ * 電腦完整出題：先給一串由遠到近的提示，最後用近義詞（closer）衝到門檻。
+ * 回傳 { hints, reached }；reached=false 代表近義詞也不夠近，電腦會放棄出題。
+ */
+export async function makeDefense(engine, secret, vocabulary, closer, {
+  threshold = 90,
+  random = Math.random,
+} = {}) {
+  const count = 4 + Math.floor(random() * 4); // 4～7 個鋪陳提示
+  const targets = Array.from({ length: count }, (_, i) => Math.round(12 + (i * 70) / Math.max(1, count - 1)));
+  // 鋪陳提示不能已經達到門檻，不然出題會提早結束
+  const below = vocabulary.filter((w) => w !== closer);
+  const hints = (await makeHints(engine, secret, below, { targets, random }))
+    .filter((h) => h.percent < threshold);
+  if (closer && !related(closer, secret)) {
+    const { percent } = await engine.compare(secret, closer);
+    hints.push({ word: closer, percent });
+    return { hints, reached: percent >= threshold };
+  }
+  return { hints, reached: false };
+}
+
+/**
  * 電腦當攻方：在候選詞中找出「與每個提示詞的相似度」最吻合的詞。
  * 對每個候選詞 c，誤差 = Σ (sim(c, hint) − hint.percent)²，誤差越小越可能。
  */
