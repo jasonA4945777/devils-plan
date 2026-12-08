@@ -9,19 +9,17 @@ const statusEl = document.getElementById('engine-status');
 // ---------------- 模型 ----------------
 let engine = null;
 const enginePromise = loadEngine((ratio) => {
-  statusEl.textContent = `模型下載中 ${Math.round(ratio * 100)}%`;
+  statusEl.textContent = `詞向量下載中 ${Math.round(ratio * 100)}%`;
 })
   .then(async (e) => {
     engine = e;
-    statusEl.textContent = '模型準備中…';
-    await e.embedMany(VOCABULARY); // 預先計算詞彙庫，電腦玩家會用到
-    statusEl.textContent = '模型已就緒';
+    statusEl.textContent = '詞向量已就緒';
     statusEl.classList.add('ready');
     return e;
   })
   .catch((err) => {
     console.error(err);
-    statusEl.textContent = '模型載入失敗，請重新整理';
+    statusEl.textContent = '詞向量載入失敗，請重新整理';
     statusEl.classList.add('error');
     throw err;
   });
@@ -48,7 +46,7 @@ function pctBar(percent, threshold = DEFAULT_CONFIG.threshold) {
 
 function hintList(hints, { numbered = true } = {}) {
   if (!hints.length) return '<p class="muted">（還沒有提示）</p>';
-  return `<ol class="hints${numbered ? '' : ' plain'}">${hints.map((h) => `<li><span class="word">${esc(h.word)}</span>${pctBar(h.percent)}</li>`).join('')}</ol>`;
+  return `<ol class="hints${numbered ? '' : ' plain'}">${hints.map((h) => `<li><span class="word">${esc(h.word)}</span>${h.percent == null ? '<span class="muted">不認識這個詞</span>' : pctBar(h.percent)}</li>`).join('')}</ol>`;
 }
 
 function onSubmit(sel, fn) {
@@ -98,7 +96,7 @@ function showRules() {
         <li>共兩回合，<b>第 2 回合分數加倍</b>。總分高者獲勝。</li>
       </ol>
       <p class="muted">策略：提示太明顯，對手第 1 階段就猜中；太隱晦，相似度一直上不去，只好繼續給提示。</p>
-      <p class="muted">相似度由在瀏覽器內執行的中文語意模型（bge-small-zh）計算，不需要網路 API 或金鑰。</p>
+      <p class="muted">相似度用騰訊 AI Lab 中文詞向量計算（約 25 萬個常用詞），在瀏覽器內執行，不需要網路 API 或金鑰。詞庫查不到的提示詞不能使用。</p>
       <button data-nav="home">回首頁</button>
     </section>
   `);
@@ -129,7 +127,7 @@ function showLab() {
     const eng = await getEngine();
     const rows = [];
     for (const w of words) rows.push({ word: w, ...(await eng.compare(labState.target, w)) });
-    rows.sort((a, b) => b.percent - a.percent);
+    rows.sort((a, b) => (b.percent ?? -1) - (a.percent ?? -1));
     out.innerHTML = `<h3>與「${esc(labState.target)}」的相似度</h3>${hintList(rows, { numbered: false })}`;
   });
 }
@@ -301,6 +299,7 @@ function showHint(p, error = '') {
     try {
       const eng = await getEngine();
       const { percent } = await eng.compare(d.secret, hint);
+      if (percent == null) return showHint(p, `詞庫裡查不到「${hint}」，請換個說法`);
       const { finished } = m.addHint(p, hint, percent);
       if (finished) return showDefenseDone(p, percent >= m.config.threshold);
       showHint(p);

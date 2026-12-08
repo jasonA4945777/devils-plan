@@ -1,46 +1,37 @@
-// 在瀏覽器載入相似度模型。第一次約下載 25 MB，之後瀏覽器會快取。
-import * as transformers from '@huggingface/transformers';
-import { SimilarityEngine, createTransformersEmbedder, DEFAULT_MODEL } from './similarity.js';
-// onnxruntime 的 WASM 由網站自己提供（預設會去 jsdelivr CDN 下載）
-import asyncifyMjs from 'ort-dist/ort-wasm-simd-threaded.asyncify.mjs?url';
-import asyncifyWasm from 'ort-dist/ort-wasm-simd-threaded.asyncify.wasm?url';
-import plainMjs from 'ort-dist/ort-wasm-simd-threaded.mjs?url';
-import plainWasm from 'ort-dist/ort-wasm-simd-threaded.wasm?url';
-
-function oldSafariWithoutWebGPU() {
-  const ua = navigator.userAgent;
-  const m = /Version\/(\d+).*Safari/.exec(ua);
-  return !!m && !/Chrome|Chromium|Edg/.test(ua) && Number(m[1]) < 26 && !('gpu' in navigator);
-}
+// 在瀏覽器載入詞向量檔（public/vectors/，約 25 MB，第一次下載後瀏覽器會快取）。
+import { WordVectorEngine, parseVectorFiles } from './wordvectors.js';
+import { makeConverter } from './convert.js';
 
 const BASE = import.meta.env.BASE_URL;
 
-export async function loadEngine(onProgress) {
-  const { env } = transformers;
-  const abs = (u) => new URL(u, location.href).href;
-  env.backends.onnx.wasm.wasmPaths = oldSafariWithoutWebGPU()
-    ? { mjs: abs(plainMjs), wasm: abs(plainWasm) }
-    : { mjs: abs(asyncifyMjs), wasm: abs(asyncifyWasm) };
-  const params = new URLSearchParams(location.search);
-  if (params.has('localModels')) {
-    // 自架模型：把模型檔放在 public/models/<模型名稱>/ 底下
-    env.allowRemoteModels = false;
-    env.allowLocalModels = true;
-    env.localModelPath = new URL(`${BASE}models/`, location.href).pathname; // 需用路徑而非完整網址，transformers.js 才會偵測到 tokenizer
-  } else {
-    env.allowLocalModels = false;
+async function fetchWithProgress(url, onBytes) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url} 下載失敗（${res.status}）`);
+  const total = Number(res.headers.get('content-length')) || 0;
+  if (!res.body || !total) return res.arrayBuffer();
+  const reader = res.body.getReader();
+  const out = new Uint8Array(total);
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (got + value.length > out.length) {
+      // content-length 是壓縮後大小時，改用一般方式讀
+      return (await fetch(url)).arrayBuffer();
+    }
+    out.set(value, got);
+    got += value.length;
+    onBytes?.(got / total);
   }
-  const files = new Map();
-  const embed = await createTransformersEmbedder(transformers, {
-    model: params.get('model') || DEFAULT_MODEL,
-    onProgress: (p) => {
-      if (p.status === 'progress' && p.total) {
-        files.set(p.file, [p.loaded, p.total]);
-        let loaded = 0, total = 0;
-        for (const [l, t] of files.values()) { loaded += l; total += t; }
-        onProgress?.(loaded / total);
-      }
-    },
-  });
-  return new SimilarityEngine(embed);
+  return out.buffer.slice(0, got);
+}
+
+export async function loadEngine(onProgress) {
+  const dir = `${BASE}vectors/`;
+  const [meta, words, vectors] = await Promise.all([
+    fetch(`${dir}meta.json`).then((r) => r.json()),
+    fetch(`${dir}words.txt`).then((r) => r.text()),
+    fetchWithProgress(`${dir}vectors.bin`, onProgress),
+  ]);
+  return new WordVectorEngine(parseVectorFiles(meta, words, vectors), makeConverter());
 }

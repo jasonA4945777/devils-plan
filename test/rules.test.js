@@ -2,14 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Match, validateHint, visibleHintCount } from '../src/game/rules.js';
 import { cosineToPercent } from '../src/engine/calibration.js';
-import { SimilarityEngine } from '../src/engine/similarity.js';
+import { WordVectorEngine } from '../src/engine/wordvectors.js';
+import { makeConverter } from '../src/engine/convert.js';
 import { makeHints, rankCandidates } from '../src/ai/computer.js';
 
 test('cosine 換算百分比', () => {
   assert.equal(cosineToPercent(1), 100);
   assert.equal(cosineToPercent(0.2), 0);
-  assert.equal(cosineToPercent(0.777), 90);
-  assert.ok(Math.abs(cosineToPercent(0.5385) - 45) < 0.2);
+  assert.equal(cosineToPercent(0.8), 90);
+  assert.ok(Math.abs(cosineToPercent(0.5) - 45) < 0.2);
   assert.ok(cosineToPercent(0.95) < 100); // 近義詞不會到 100
   assert.ok(cosineToPercent(0.9999) < 100);
   assert.equal(cosineToPercent(NaN), 0);
@@ -85,16 +86,35 @@ test('不在自己的回合不能行動', () => {
   assert.throws(() => m.chooseEnvelope(1, 0));
 });
 
-// 假的向量模型：用字元重疊當作相似度，測試電腦玩家邏輯
-const fakeEmbed = async (words) => words.map((w) => {
-  const v = new Array(64).fill(0.01);
-  for (const ch of w) v[ch.codePointAt(0) % 64] += 1;
-  return v;
+// 假的詞向量：用字元重疊當作相似度，測試引擎與電腦玩家邏輯
+function fakeEngine(words, convert = (w) => [w]) {
+  const dim = 64;
+  const vectors = new Int8Array(words.length * dim);
+  words.forEach((w, i) => {
+    vectors.fill(1, i * dim, (i + 1) * dim);
+    for (const ch of w) vectors[i * dim + (ch.codePointAt(0) % dim)] += 60;
+  });
+  return new WordVectorEngine({ words, vectors, dim }, convert);
+}
+
+test('詞向量引擎：相同詞 100%、繁簡轉換、拆詞、不認識的詞', async () => {
+  const eng = fakeEngine(['医生', '医院', '珍珠', '奶茶', '汽车'], makeConverter());
+  assert.equal((await eng.compare('醫生', '醫生')).percent, 100);
+  assert.ok(eng.knows('醫生')); // 繁體轉簡體後查到
+  assert.equal(eng.lookup('醫院').key, '医院');
+  assert.deepEqual(eng.lookup('珍珠奶茶').parts, ['珍珠', '奶茶']); // 查不到就拆開
+  assert.equal(eng.knows('火星文'), false);
+  const r = await eng.compare('醫生', '火星文');
+  assert.equal(r.percent, null);
+  assert.deepEqual(r.unknown, ['火星文']);
+  const a = (await eng.compare('醫生', '醫院')).percent;
+  const b = (await eng.compare('醫生', '汽車')).percent;
+  assert.ok(a > b);
 });
 
 test('電腦出題：提示由遠到近、不含秘密詞', async () => {
-  const eng = new SimilarityEngine(fakeEmbed);
   const vocab = ['蘋果', '蘋果派', '水果', '果汁', '果園', '汽車', '天空', '大海', '火車', '果醬'];
+  const eng = fakeEngine(vocab);
   const hints = await makeHints(eng, '蘋果', vocab, { targets: [10, 50, 90], random: () => 0 });
   assert.equal(hints.length, 3);
   assert.ok(hints.every((h) => !h.word.includes('蘋果')));
@@ -102,8 +122,8 @@ test('電腦出題：提示由遠到近、不含秘密詞', async () => {
 });
 
 test('電腦猜題：最吻合的候選詞排第一', async () => {
-  const eng = new SimilarityEngine(fakeEmbed);
   const vocab = ['蘋果', '汽車', '天空', '大海', '火車'];
+  const eng = fakeEngine([...vocab, '果汁', '水果']);
   const hints = [];
   for (const w of ['果汁', '水果']) hints.push({ word: w, percent: (await eng.compare('蘋果', w)).percent });
   const ranked = await rankCandidates(eng, hints, vocab);

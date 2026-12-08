@@ -24,16 +24,17 @@
 
 ## 相似度怎麼算
 
-- 模型：[BAAI bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5)（ONNX 版 `Xenova/bge-small-zh-v1.5`，約 25 MB），
-  透過 [transformers.js](https://github.com/huggingface/transformers.js) **在瀏覽器內執行**，不需要伺服器、API 或金鑰。
-  第一次開啟會下載模型，之後瀏覽器會快取。
-- 換算（`src/engine/calibration.js`）：分段直線。餘弦 0.30 以下 = 0%、0.777 = 90%（門檻）、1.0 = 100%。
-  90% 以上的區間被壓縮，近義詞通常落在 90～97%，只有幾乎一樣的詞才會到 100%。
-  參考值：朋友／好友 ≈ 93%、颱風／颶風 ≈ 94%、醫生／醫師 ≈ 91%、醫生／醫院 ≈ 89%、蘋果／水果 ≈ 87%、蘋果／天空 0%。
-- 每個詞都單獨送進模型計算（不批次），因為量化模型批次計算時結果會互相影響。
-- 限制：這個小模型對部分近義詞不敏感（例如 公車／巴士 只有約 17%）。
-  題庫裡的 30 個詞都挑過，確定至少有一個不含原詞的近義詞能達到 90%（`CLOSERS`）。
-- 引擎（`src/engine/similarity.js`）不綁定模型，之後可以換成更大的模型或付費 API。
+- **詞向量**：[騰訊 AI Lab 中文詞向量](https://ai.tencent.com/ailab/nlp/en/embedding.html) v0.2.0（100 維），
+  取最常用的 25 萬個詞，量化成 int8，放在 `public/vectors/`（約 27 MB），在瀏覽器內計算，不需要伺服器或金鑰。
+  每個詞一組向量，兩個詞的關聯度 = 向量的餘弦相似度。
+- **繁體**：騰訊詞向量以簡體為主，查詢前用 [OpenCC](https://github.com/nk2028/opencc-js) 轉成簡體
+  （先逐字轉：腳踏車→脚踏车，查不到再用台灣慣用詞轉：計程車→出租车）。
+- **查不到的詞**：先拆成查得到的較短詞再取平均（例如 火星人文 → 火星＋人文）；連單字都查不到就不能當提示。
+- **換算**（`src/engine/calibration.js`）：分段直線。餘弦 0.20 以下 = 0%、0.80 = 90%（門檻）、1.0 = 100%。
+  參考值：鋼琴／吉他 96%、公車／巴士 89%、蘋果／水果 86%、貓／狗 81%、朋友／好友 69%、蘋果／天空 13%。
+- **特性**：詞向量衡量的是「常一起出現、同一類」的程度，所以 月亮／太陽、咖啡／茶 這類同類詞分數很高；
+  有些近義詞反而不高（颱風／颶風 68%）。
+- **重新產生詞向量檔**：`scripts/vectors/build.py`，由 `.github/workflows/build-vectors.yml` 在 GitHub Actions 上執行。
 
 ## 開發
 
@@ -44,8 +45,6 @@ npm test         # 單元測試（規則、計分、電腦玩家）
 npm run build    # 輸出靜態網站到 dist/
 ```
 
-自架模型（不連 Hugging Face）：把模型檔放到 `public/models/Xenova/bge-small-zh-v1.5/`，網址加上 `?localModels=1`。
-
 ## 部署
 
 推到 `main` 後，GitHub Actions 會自動測試並部署到 GitHub Pages。
@@ -55,10 +54,12 @@ npm run build    # 輸出靜態網站到 dist/
 
 ```
 src/
-  engine/   相似度引擎、校正、瀏覽器載入模型
+  engine/   詞向量相似度引擎、繁簡轉換、百分比換算
   game/     遊戲規則與計分（純邏輯）
   ai/       電腦玩家（出提示、反推秘密詞）
   data/     信封題庫與詞彙庫
   main.js   介面
+public/vectors/  詞向量檔（words.txt、vectors.bin、meta.json）
+scripts/vectors/ 產生詞向量檔的腳本
 test/       單元測試
 ```

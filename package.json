@@ -20,7 +20,6 @@
   },
   "homepage": "https://github.com/jasonA4945777/devils-plan#readme",
   "dependencies": {
-    "@huggingface/transformers": "^4.3.2",
     "opencc-js": "^1.4.2"
   },
   "devDependencies": {

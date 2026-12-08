@@ -49,8 +49,10 @@ export async function makeDefense(engine, secret, vocabulary, closer, {
     .filter((h) => h.percent < threshold);
   if (closer && !related(closer, secret)) {
     const { percent } = await engine.compare(secret, closer);
-    hints.push({ word: closer, percent });
-    return { hints, reached: percent >= threshold };
+    if (percent != null) {
+      hints.push({ word: closer, percent });
+      return { hints, reached: percent >= threshold };
+    }
   }
   return { hints, reached: false };
 }
