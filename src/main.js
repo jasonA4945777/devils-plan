@@ -72,7 +72,7 @@ function showHome() {
   render(`
     <section class="hero">
       <h1>關聯字</h1>
-      <p>藏好你的秘密詞，用「相似度百分比」給提示，同時猜出對手的詞。<br/>改編自《魔鬼的計謀：死亡房間》的 Hidden Word 遊戲。</p>
+      <p>藏好你的秘密詞，用「相似度百分比」給提示，同時猜出對手的詞。<br/>改編自《魔鬼的計謀：死亡房間》的「隱藏字」遊戲。</p>
     </section>
     <section class="cards">
       <a class="card" href="#" data-nav="setup"><h2>開始對戰</h2><p>雙人同一台裝置輪流玩，或挑戰電腦。</p></a>
