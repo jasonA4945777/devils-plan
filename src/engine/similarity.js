@@ -21,11 +21,11 @@ export class SimilarityEngine {
   async embedMany(words) {
     const keys = words.map(SimilarityEngine.normalize);
     const missing = [...new Set(keys.filter((k) => k && !this.cache.has(k)))];
-    const BATCH = 32;
-    for (let i = 0; i < missing.length; i += BATCH) {
-      const chunk = missing.slice(i, i + BATCH);
-      const vecs = await this.embedFn(chunk);
-      chunk.forEach((k, j) => this.cache.set(k, vecs[j]));
+    // 一次只算一個詞：量化（int8）模型在批次計算時，同一個詞的向量會受同批其他詞影響，
+    // 造成同一組詞在不同時機算出不同百分比。逐詞計算才能保證結果固定。
+    for (const k of missing) {
+      const [vec] = await this.embedFn([k]);
+      this.cache.set(k, vec);
     }
     return keys.map((k) => this.cache.get(k));
   }
