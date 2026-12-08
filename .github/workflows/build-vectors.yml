@@ -19,15 +19,21 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install numpy
-      - name: 下載騰訊詞向量（輕量版）
+      - name: 下載騰訊詞向量（官方 d100 small，200 萬詞）
         run: |
-          curl -fL --retry 3 -o /tmp/tencent.bin \
-            https://huggingface.co/lvyufeng/light-tencent-chinese/resolve/main/light-tencent-chinese.bin \
-          || curl -fL --retry 3 -o /tmp/tencent.bin \
-            https://huggingface.co/shibing624/text2vec-word2vec-tencent-chinese/resolve/main/light_Tencent_AILab_ChineseEmbedding.bin
-          ls -la /tmp/tencent.bin
-          head -c 64 /tmp/tencent.bin | head -1
-      - run: python scripts/vectors/build.py /tmp/tencent.bin public/vectors 120000
+          set -o pipefail
+          if curl -fL --retry 3 --max-time 1500 https://ai.tencent.com/ailab/nlp/en/data/tencent-ailab-embedding-zh-d100-v0.2.0-s.tar.gz \
+               | tar xz -C /tmp; then
+            f=$(find /tmp -name '*d100-v0.2.0-s.txt' | head -1)
+            echo "SRC=$f" >> $GITHUB_ENV
+            echo "VECTOR_SOURCE=Tencent AI Lab Chinese Embedding v0.2.0 d100 small" >> $GITHUB_ENV
+          else
+            curl -fL --retry 3 -o /tmp/tencent.bin \
+              https://huggingface.co/lvyufeng/light-tencent-chinese/resolve/main/light-tencent-chinese.bin
+            echo "SRC=/tmp/tencent.bin" >> $GITHUB_ENV
+            echo "VECTOR_SOURCE=Tencent AI Lab Chinese Embedding (light)" >> $GITHUB_ENV
+          fi
+      - run: python scripts/vectors/build.py "$SRC" public/vectors 250000
       - name: 提交產生的檔案
         run: |
           git config user.name "github-actions[bot]"

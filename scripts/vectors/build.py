@@ -38,13 +38,31 @@ def read_word2vec_bin(path, limit=None):
         return words, vecs
 
 
+def read_word2vec_txt(path, limit=None):
+    with open(path, encoding='utf-8', errors='replace') as f:
+        count, dim = map(int, f.readline().split())
+        limit = min(count, limit or count)
+        words, vecs = [], []
+        for line in f:
+            parts = line.rstrip().split(' ')
+            if len(parts) != dim + 1:
+                continue
+            words.append(parts[0])
+            vecs.append(np.asarray(parts[1:], dtype=np.float32))
+            if len(words) >= limit:
+                break
+        return words, np.stack(vecs)
+
+
 CJK = re.compile(r'^[一-鿿]+$')
 
 
 def main():
     src, out = sys.argv[1], sys.argv[2]
-    limit = int(sys.argv[3]) if len(sys.argv) > 3 else 120000
-    words, vecs = read_word2vec_bin(src)
+    limit = int(sys.argv[3]) if len(sys.argv) > 3 else 200000
+    # 原始檔依詞頻排序；先多讀一些，過濾掉非中文後再取前 limit 個
+    reader = read_word2vec_txt if src.endswith('.txt') else read_word2vec_bin
+    words, vecs = reader(src, limit * 2)
     print('source', len(words), 'words, dim', vecs.shape[1])
     keep = [i for i, w in enumerate(words) if CJK.match(w) and len(w) <= 8][:limit]
     words = [words[i] for i in keep]
@@ -58,7 +76,7 @@ def main():
     q.tofile(os.path.join(out, 'vectors.bin'))
     with open(os.path.join(out, 'meta.json'), 'w') as f:
         json.dump({'dim': int(vecs.shape[1]), 'count': len(words), 'scale': float(scale),
-                   'source': 'Tencent AI Lab Chinese Embedding (light, via Hugging Face)'}, f)
+                   'source': os.environ.get('VECTOR_SOURCE', os.path.basename(src))}, f)
     print('kept', len(words), 'scale', scale)
 
 
