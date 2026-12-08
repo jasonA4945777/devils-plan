@@ -1,0 +1,69 @@
+:root {
+  --bg: #0f0d12;
+  --panel: #1b1720;
+  --line: #2e2836;
+  --text: #ece7f2;
+  --muted: #9d93ab;
+  --accent: #d7263d;
+  --accent-2: #f4a259;
+  --ok: #3ddc97;
+  font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; }
+.top { display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+.brand { color: var(--text); text-decoration: none; font-weight: 700; font-size: 1.2rem; letter-spacing: .1em; }
+.brand small { color: var(--accent); font-weight: 400; letter-spacing: 0; margin-left: 4px; }
+.status { font-size: .85rem; color: var(--muted); }
+.status.ready { color: var(--ok); }
+.status.error { color: var(--accent); }
+main { max-width: 720px; margin: 0 auto; padding: 20px 16px 60px; }
+.hero { text-align: center; padding: 32px 0 16px; }
+.hero h1 { font-size: 3rem; margin: 0 0 8px; letter-spacing: .3em; color: var(--accent); }
+.hero p { color: var(--muted); line-height: 1.7; }
+.cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.card { display: block; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); text-decoration: none; transition: border-color .15s; }
+.card:hover { border-color: var(--accent); }
+.card h2 { margin: 0 0 6px; font-size: 1.15rem; }
+.card p { margin: 0; color: var(--muted); font-size: .9rem; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+.panel h2 { margin-top: 0; }
+.panel.center, .gate { text-align: center; }
+.who { color: var(--accent-2); }
+.muted { color: var(--muted); font-size: .9rem; }
+.error { color: var(--accent); min-height: 1.2em; }
+.feedback { min-height: 1.2em; }
+button { font: inherit; padding: 10px 18px; border-radius: 8px; border: 0; background: var(--accent); color: #fff; cursor: pointer; margin: 4px 4px 4px 0; }
+button:disabled { opacity: .35; cursor: not-allowed; }
+button.secondary { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+input, textarea, select { font: inherit; width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: #120f16; color: var(--text); margin-top: 4px; }
+label { display: block; margin-bottom: 12px; }
+label.radio { display: inline-flex; gap: 6px; align-items: center; margin-right: 16px; }
+label.radio input { width: auto; margin: 0; }
+fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 12px; }
+form.inline { display: flex; gap: 8px; align-items: center; }
+form.inline input { margin: 0; flex: 1; }
+form.inline button { margin: 0; white-space: nowrap; }
+.hints { padding-left: 1.6em; margin: 12px 0; }
+.hints.plain { list-style: none; padding-left: 0; }
+.hints li { display: grid; grid-template-columns: 7em 1fr; gap: 10px; align-items: center; margin: 6px 0; }
+.hints .word { font-weight: 600; overflow-wrap: anywhere; }
+.bar { position: relative; height: 24px; background: #120f16; border-radius: 6px; overflow: hidden; }
+.bar .fill { height: 100%; background: linear-gradient(90deg, #4b3f72, var(--accent-2)); }
+.bar.hot .fill { background: linear-gradient(90deg, var(--accent-2), var(--accent)); }
+.bar span { position: absolute; right: 8px; top: 2px; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.scoreboard { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; margin-bottom: 12px; color: var(--muted); font-size: .9rem; }
+.scoreboard .score b { color: var(--text); }
+.envelopes, .choices { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.envelope { padding: 18px 8px; background: #2a2231; font-size: 1rem; line-height: 1.8; }
+.choice { padding: 16px 8px; background: #2a2231; font-size: 1.1rem; }
+.secret { color: var(--accent-2); font-weight: 700; font-size: 1.2em; }
+.stages { display: flex; gap: 6px; margin-bottom: 6px; }
+.stages span { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
+.stages span.now { border-color: var(--accent); color: var(--text); }
+.stages span.past { text-decoration: line-through; }
+.summary { border-top: 1px solid var(--line); padding-top: 8px; margin-bottom: 12px; }
+.rules li { margin-bottom: 8px; line-height: 1.6; }
+.log { line-height: 1.9; }

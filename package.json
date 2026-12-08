@@ -1,0 +1,30 @@
+{
+  "name": "devils-plan",
+  "version": "1.0.0",
+  "description": "Devil's Plan 關聯字（Hidden Word）遊戲",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test test/*.test.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jasonA4945777/devils-plan.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/jasonA4945777/devils-plan/issues"
+  },
+  "homepage": "https://github.com/jasonA4945777/devils-plan#readme",
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2"
+  },
+  "devDependencies": {
+    "vite": "^8.4.1"
+  },
+  "type": "module",
+  "private": true
+}
